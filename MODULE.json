@@ -28,8 +28,8 @@
     "components": [],
     "config": [],
     "tests": {
-        "unit": 11,
-        "integration": 18,
+        "unit": 28,
+        "integration": 38,
         "functional": 0
     },
     "module_name": "Yireo_TablerateCommands",
