@@ -46,18 +46,38 @@ trait TablerateTestTrait
         return new CommandTester($command);
     }
 
-    private function addTablerate(int $websiteId, string $countryId, string $zip, float $price): void
-    {
+    private function addTablerate(
+        int $websiteId,
+        string $countryId,
+        string $zip,
+        float $price,
+        int $regionId = 0,
+        string $conditionName = 'package_weight',
+        float $conditionValue = 0
+    ): void {
         $this->getConnection()->insert($this->getTable(), [
             'website_id' => $websiteId,
             'dest_country_id' => $countryId,
-            'dest_region_id' => 0,
+            'dest_region_id' => $regionId,
             'dest_zip' => $zip,
-            'condition_name' => 'package_weight',
-            'condition_value' => 0,
+            'condition_name' => $conditionName,
+            'condition_value' => $conditionValue,
             'price' => $price,
             'cost' => 0,
         ]);
+    }
+
+    private function getConditionNames(int $websiteId): array
+    {
+        $select = $this->getConnection()->select()
+            ->from($this->getTable(), ['condition_name', 'dest_country_id', 'price'])
+            ->where('website_id = ?', $websiteId)
+            ->order('pk ASC');
+
+        return array_map(
+            fn (array $row) => [(string)$row['condition_name'], (string)$row['dest_country_id'], (float)$row['price']],
+            $this->getConnection()->fetchAll($select)
+        );
     }
 
     private function getTablerates(int $websiteId): array

@@ -3,12 +3,14 @@
 namespace Yireo\TablerateCommands\Test\Integration\Console\Command;
 
 use Magento\Directory\Model\RegionFactory;
+use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\App\Filesystem\DirectoryList;
 use Magento\Framework\Console\CommandListInterface;
 use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Tester\CommandTester;
 use Yireo\TablerateCommands\Console\Command\TablerateImportCommand;
 use Yireo\TablerateCommands\Test\Integration\TablerateTestTrait;
 
@@ -151,6 +153,143 @@ class TablerateImportCommandTest extends TestCase
         $this->assertSame(Command::INVALID, $commandTester->getStatusCode());
         $this->assertStringContainsString('Import failed', $commandTester->getDisplay());
         $this->assertSame([['NL', 0, '*', 0.0, 9.0, 0.0]], array_map([$this, 'normalize'], $this->getTablerates(1)));
+    }
+
+    public function testRejectsHeaderOnlyCsv(): void
+    {
+        $this->addTablerate(1, 'NL', '*', 9);
+        $csvFile = $this->createCsv('');
+
+        $commandTester = $this->getCommandTester(TablerateImportCommand::class);
+        $commandTester->execute(['website_id' => '1', 'csv_file' => $csvFile, '--overwrite' => '1']);
+
+        $this->assertSame(Command::INVALID, $commandTester->getStatusCode());
+        $this->assertStringContainsString('No table rates found in CSV file', $commandTester->getDisplay());
+        $this->assertSame([['NL', 0, '*', 0.0, 9.0, 0.0]], array_map([$this, 'normalize'], $this->getTablerates(1)));
+    }
+
+    public function testImportsLowercaseRegionCode(): void
+    {
+        $csvFile = $this->createCsv("us,ca,90210,0,5,0\n");
+
+        $commandTester = $this->getCommandTester(TablerateImportCommand::class);
+        $commandTester->execute(['website_id' => '1', 'csv_file' => $csvFile]);
+
+        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode(), $commandTester->getDisplay());
+        $this->assertSame(
+            [['US', $this->getRegionId('US', 'CA'), '90210', 0.0, 5.0, 0.0]],
+            array_map([$this, 'normalize'], $this->getTablerates(1))
+        );
+    }
+
+    /**
+     * @magentoConfigFixture base_website carriers/tablerate/condition_name package_qty
+     */
+    public function testUsesWebsiteScopedConditionName(): void
+    {
+        $csvFile = $this->createCsv("NL,*,*,0,5,0\n");
+
+        $commandTester = $this->getCommandTester(TablerateImportCommand::class);
+        $commandTester->execute(['website_id' => '1', 'csv_file' => $csvFile]);
+
+        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode(), $commandTester->getDisplay());
+        $this->assertSame([['package_qty', 'NL', 5.0]], $this->getConditionNames(1));
+    }
+
+    /**
+     * @magentoConfigFixture base_website carriers/tablerate/condition_name package_qty
+     */
+    public function testOverwriteKeepsOtherConditions(): void
+    {
+        $this->addTablerate(1, 'DE', '*', 8, 0, 'package_weight');
+        $this->addTablerate(1, 'NL', '*', 9, 0, 'package_qty');
+        $csvFile = $this->createCsv("BE,*,*,0,4,0\n");
+
+        $commandTester = $this->getCommandTester(TablerateImportCommand::class);
+        $commandTester->execute(['website_id' => '1', 'csv_file' => $csvFile, '--overwrite' => '1']);
+
+        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode(), $commandTester->getDisplay());
+        $this->assertSame([['package_weight', 'DE', 8.0], ['package_qty', 'BE', 4.0]], $this->getConditionNames(1));
+    }
+
+    /**
+     * @magentoConfigFixture base_website carriers/tablerate/condition_name package_qty
+     */
+    public function testOverwriteCheckIgnoresOtherConditions(): void
+    {
+        $this->addTablerate(1, 'DE', '*', 8, 0, 'package_weight');
+        $csvFile = $this->createCsv("BE,*,*,0,4,0\n");
+
+        $commandTester = $this->getCommandTester(TablerateImportCommand::class);
+        $commandTester->execute(['website_id' => '1', 'csv_file' => $csvFile]);
+
+        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode(), $commandTester->getDisplay());
+        $this->assertSame([['package_weight', 'DE', 8.0], ['package_qty', 'BE', 4.0]], $this->getConditionNames(1));
+    }
+
+    public function testFailsWithoutConditionName(): void
+    {
+        $this->addTablerate(1, 'NL', '*', 9);
+        $scopeConfig = $this->createMock(ScopeConfigInterface::class);
+        $scopeConfig->method('getValue')->willReturn('');
+        $command = Bootstrap::getObjectManager()->create(TablerateImportCommand::class, ['scopeConfig' => $scopeConfig]);
+        $commandTester = new CommandTester($command);
+
+        $commandTester->execute(['website_id' => '1', 'csv_file' => $this->createCsv("BE,*,*,0,4,0\n"), '--overwrite' => '1']);
+
+        $this->assertSame(Command::INVALID, $commandTester->getStatusCode());
+        $this->assertStringContainsString('No table rate condition name configured', $commandTester->getDisplay());
+        $this->assertCount(1, $this->getTablerates(1));
+    }
+
+    public function testImportsMoreThanOneBatch(): void
+    {
+        $rows = '';
+        for ($i = 1; $i <= 1201; $i++) {
+            $rows .= 'NL,*,'.$i.",0,5,0\n";
+        }
+
+        $commandTester = $this->getCommandTester(TablerateImportCommand::class);
+        $commandTester->execute(['website_id' => '1', 'csv_file' => $this->createCsv($rows)]);
+
+        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode(), $commandTester->getDisplay());
+        $this->assertStringContainsString('Imported 1201 tablerates', $commandTester->getDisplay());
+        $this->assertCount(1201, $this->getTablerates(1));
+    }
+
+    public function testImportsCsvWithByteOrderMark(): void
+    {
+        $csvFile = $this->tmpFolder.'/import.csv';
+        file_put_contents($csvFile, "\xEF\xBB\xBF".self::HEADER."NL,*,*,0,5,0\n");
+
+        $commandTester = $this->getCommandTester(TablerateImportCommand::class);
+        $commandTester->execute(['website_id' => '1', 'csv_file' => $csvFile]);
+
+        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode(), $commandTester->getDisplay());
+        $this->assertSame([['NL', 0, '*', 0.0, 5.0, 0.0]], array_map([$this, 'normalize'], $this->getTablerates(1)));
+    }
+
+    public function testImportsShortRows(): void
+    {
+        $commandTester = $this->getCommandTester(TablerateImportCommand::class);
+        $commandTester->execute(['website_id' => '1', 'csv_file' => $this->createCsv("NL\n")]);
+
+        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode(), $commandTester->getDisplay());
+        $this->assertSame([['NL', 0, '*', 0.0, 0.0, 0.0]], array_map([$this, 'normalize'], $this->getTablerates(1)));
+    }
+
+    public function testRejectsMalformedCsv(): void
+    {
+        $this->addTablerate(1, 'NL', '*', 9);
+        $csvFile = $this->tmpFolder.'/import.csv';
+        file_put_contents($csvFile, "Country,Country,Price\nBE,BE,4\n");
+
+        $commandTester = $this->getCommandTester(TablerateImportCommand::class);
+        $commandTester->execute(['website_id' => '1', 'csv_file' => $csvFile, '--overwrite' => '1']);
+
+        $this->assertSame(Command::INVALID, $commandTester->getStatusCode());
+        $this->assertStringContainsString('Unable to read CSV file', $commandTester->getDisplay());
+        $this->assertCount(1, $this->getTablerates(1));
     }
 
     #[DataProvider('getInvalidFiles')]
