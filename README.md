@@ -42,7 +42,9 @@ bin/magento yireo_tablerates:import 1 test.csv --overwrite
 
 Notes:
 - The CSV file must have the extension `.csv`. The export refuses to write into `pub/` or `app/etc/`.
-- With `--overwrite` (or `--overwrite=1`), the import replaces all existing tablerates of the website.
+- Import and export only handle the tablerates of the condition (`carriers/tablerate/condition_name`) configured for the website. Tablerates of other conditions are left untouched.
+- With `--overwrite` (or `--overwrite=1`), the import replaces the existing tablerates of the website for that condition.
+- An import of a CSV file without any tablerates is refused.
 - The import validates all rows first (country, region, postcode and numbers). If any row is invalid, nothing is changed.
 - Text columns of the export are escaped against spreadsheet formula injection.
 

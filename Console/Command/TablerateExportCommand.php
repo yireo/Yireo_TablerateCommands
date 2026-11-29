@@ -5,9 +5,11 @@ namespace Yireo\TablerateCommands\Console\Command;
 use InvalidArgumentException;
 use League\Csv\EscapeFormula;
 use League\Csv\Writer;
+use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\Filesystem\File\WriteFactory;
 use Magento\OfflineShipping\Model\ResourceModel\Carrier\Tablerate\Collection as TablerateCollection;
 use Magento\OfflineShipping\Model\ResourceModel\Carrier\Tablerate\CollectionFactory as TablerateCollectionFactory;
+use Magento\Store\Model\ScopeInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Formatter\OutputFormatter;
@@ -25,6 +27,7 @@ class TablerateExportCommand extends Command
         private readonly WriteFactory $writeFactory,
         private readonly InputValidator $inputValidator,
         private readonly LoggerInterface $logger,
+        private readonly ScopeConfigInterface $scopeConfig,
         ?string $name = null
     ) {
         parent::__construct($name);
@@ -104,8 +107,18 @@ class TablerateExportCommand extends Command
     {
         $collection = $this->tablerateCollectionFactory->create();
         $collection->addFieldToFilter('website_id', ['eq' => $websiteId]);
+        $collection->addFieldToFilter('condition_name', ['eq' => $this->getConditionName($websiteId)]);
 
         return $collection;
+    }
+
+    private function getConditionName(int $websiteId): string
+    {
+        return (string)$this->scopeConfig->getValue(
+            'carriers/tablerate/condition_name',
+            ScopeInterface::SCOPE_WEBSITE,
+            $websiteId
+        );
     }
 
     private function error(OutputInterface $output, string $message): int

@@ -61,14 +61,6 @@ class TablerateImportCommand extends Command
             return $this->error($output, $exception->getMessage());
         }
 
-        $existingCount = $this->getExistingCount($websiteId);
-        if (false === $overwrite && $existingCount > 0) {
-            return $this->error(
-                $output,
-                (string)__('Found %1 tablerates without allowing overwrites', $existingCount)
-            );
-        }
-
         $conditionName = (string)$this->scopeConfig->getValue(
             'carriers/tablerate/condition_name',
             ScopeInterface::SCOPE_WEBSITE,
@@ -76,6 +68,14 @@ class TablerateImportCommand extends Command
         );
         if ($conditionName === '') {
             return $this->error($output, (string)__('No table rate condition name configured'));
+        }
+
+        $existingCount = $this->getExistingCount($websiteId, $conditionName);
+        if (false === $overwrite && $existingCount > 0) {
+            return $this->error(
+                $output,
+                (string)__('Found %1 tablerates without allowing overwrites', $existingCount)
+            );
         }
 
         try {
@@ -97,7 +97,7 @@ class TablerateImportCommand extends Command
         }
 
         try {
-            $this->replaceRows($websiteId, $rows);
+            $this->replaceRows($websiteId, $conditionName, $rows);
         } catch (Throwable $exception) {
             $this->logger->error($exception->getMessage(), ['exception' => $exception]);
 
@@ -128,14 +128,14 @@ class TablerateImportCommand extends Command
         return [$rows, $errors];
     }
 
-    private function replaceRows(int $websiteId, array $rows): void
+    private function replaceRows(int $websiteId, string $conditionName, array $rows): void
     {
         $connection = $this->resourceConnection->getConnection();
         $table = $this->resourceConnection->getTableName('shipping_tablerate');
 
         $connection->beginTransaction();
         try {
-            $connection->delete($table, ['website_id = ?' => $websiteId]);
+            $connection->delete($table, ['website_id = ?' => $websiteId, 'condition_name = ?' => $conditionName]);
             foreach (array_chunk($rows, self::INSERT_BATCH_SIZE) as $batch) {
                 $connection->insertArray($table, TablerateRecordConverter::COLUMNS, $batch);
             }
@@ -146,10 +146,11 @@ class TablerateImportCommand extends Command
         }
     }
 
-    private function getExistingCount(int $websiteId): int
+    private function getExistingCount(int $websiteId, string $conditionName): int
     {
         $collection = $this->tablerateCollectionFactory->create();
         $collection->addFieldToFilter('website_id', ['eq' => $websiteId]);
+        $collection->addFieldToFilter('condition_name', ['eq' => $conditionName]);
 
         return (int)$collection->getSize();
     }
