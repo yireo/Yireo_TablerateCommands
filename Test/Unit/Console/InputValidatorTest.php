@@ -137,6 +137,43 @@ class InputValidatorTest extends TestCase
         $this->assertSame($this->root.'/var/import.csv', $this->getInputValidator()->getReadableCsvFile($input));
     }
 
+    public function testGetReadableCsvFileAcceptsUppercaseExtensionAndTrimsPath(): void
+    {
+        touch($this->root.'/var/IMPORT.CSV');
+        $input = $this->getInput(['csv_file' => " ".$this->root."/var/IMPORT.CSV\n"]);
+
+        $this->assertSame($this->root.'/var/IMPORT.CSV', $this->getInputValidator()->getReadableCsvFile($input));
+    }
+
+    public function testGetReadableCsvFileRejectsFolder(): void
+    {
+        mkdir($this->root.'/var/folder.csv');
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('No such file');
+        $this->getInputValidator()->getReadableCsvFile($this->getInput(['csv_file' => $this->root.'/var/folder.csv']));
+    }
+
+    public function testGetWritableCsvFileRejectsFolder(): void
+    {
+        mkdir($this->root.'/var/folder.csv');
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Not a regular file');
+        $this->getInputValidator()->getWritableCsvFile(
+            $this->getInput(['csv_file' => $this->root.'/var/folder.csv']),
+            true
+        );
+    }
+
+    public function testIsOverwriteAcceptsBooleanTrue(): void
+    {
+        $input = $this->getInput([]);
+        $input->setOption('overwrite', true);
+
+        $this->assertTrue($this->getInputValidator()->isOverwrite($input));
+    }
+
     public function testGetReadableCsvFileRejectsNonCsvFile(): void
     {
         touch($this->root.'/app/etc/env.php');
