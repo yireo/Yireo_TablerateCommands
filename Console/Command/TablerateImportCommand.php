@@ -92,6 +92,10 @@ class TablerateImportCommand extends Command
             return $this->error($output, (string)__('Import aborted, no table rates were changed'));
         }
 
+        if (empty($rows)) {
+            return $this->error($output, (string)__('No table rates found in CSV file'));
+        }
+
         try {
             $this->replaceRows($websiteId, $rows);
         } catch (Throwable $exception) {
