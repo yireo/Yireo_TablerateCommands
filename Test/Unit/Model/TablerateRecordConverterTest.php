@@ -114,6 +114,8 @@ class TablerateRecordConverterTest extends TestCase
             'empty' => ['US', '', 0],
             'zero' => ['US', '0', 0],
             'code' => ['US', 'CA', 12],
+            'code lowercase' => ['US', 'ca', 12],
+            'code mixed case' => ['US', 'Tx', 57],
             'id' => ['US', '12', 12],
             'wildcard country' => ['*', '*', 0],
         ];

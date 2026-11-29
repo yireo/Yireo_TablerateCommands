@@ -100,13 +100,14 @@ class TablerateRecordConverter
         }
 
         $regionIds = $this->getRegionIds($countryId);
-        if (!isset($regionIds[$region])) {
+        $regionKey = strtoupper($region);
+        if (!isset($regionIds[$regionKey])) {
             throw new InvalidArgumentException(
                 (string)__('Unknown region "%1" for country "%2"', $region, $countryId)
             );
         }
 
-        return $regionIds[$region];
+        return $regionIds[$regionKey];
     }
 
     private function getRegionIds(string $countryId): array
@@ -125,7 +126,7 @@ class TablerateRecordConverter
         foreach ($regionCollection as $region) {
             $regionId = (int)$region->getData('region_id');
             $this->regionIds[$countryId][(string)$regionId] = $regionId;
-            $this->regionIds[$countryId][(string)$region->getData('code')] = $regionId;
+            $this->regionIds[$countryId][strtoupper((string)$region->getData('code'))] = $regionId;
         }
 
         return $this->regionIds[$countryId];
