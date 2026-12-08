@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.4] - 08 December 2026
+### Fixed
+- Import and export now only affect table rates of the configured condition name, instead of deleting or exporting rows of all condition names of a website
+- Refuse to import CSV files without table rates, so a header-only file with --overwrite no longer deletes all table rates of the website
+- Match region codes case-insensitively when importing
+
 ## [0.0.3] - 25 November 2026
 ### Added
 - Add a `--website_id` option to filter the output of the table rate list command
